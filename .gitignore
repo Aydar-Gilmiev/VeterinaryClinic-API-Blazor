@@ -1,0 +1,39 @@
+# .NET build files
+**/bin/
+**/obj/
+**/publish/
+artifacts/
+
+# IDE and operating system files
+.idea/
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+.DS_Store
+._*
+Thumbs.db
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/appsettings.*.local.json
+*.pfx
+*.p12
+*.key
+
+# Generated reports, screenshots and archives
+TestResults/
+**/TestResults/
+.playwright-cli/
+output/
+tmp/
+*.trx
+*.log
+*.zip
+*.bak
+*.dump

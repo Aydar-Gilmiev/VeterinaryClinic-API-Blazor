@@ -1,0 +1,189 @@
+@page "/employees"
+@inherits ClinicPage
+
+<PageTitle>
+    Сотрудники — Ветклиника
+</PageTitle>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Настройка доступа</p>
+        <h1>Сотрудники</h1>
+    </div>
+    @if (IsAdmin)
+    {
+        <button class="primary" @onclick="Add">Добавить сотрудника</button>
+    }
+</div>
+<Feedback Error="@errorMessage" Success="@successMessage" />
+@if (!IsAdmin)
+{
+    <p>Управлять сотрудниками может только администратор.</p>
+}
+else
+{
+    @if (editing)
+    {
+        <section class="panel">
+            <h2>@(editId == null ? "Новый сотрудник" : "Редактирование сотрудника")</h2>
+            <EditForm Model="request" OnValidSubmit="Save">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="form-grid">
+                    <label>
+                        ФИО
+                        <InputText @bind-Value="request.User_Name" />
+                    </label>
+                    <label>
+                        Логин
+                        <InputText @bind-Value="request.Login" autocomplete="off" />
+                    </label>
+                    <label>
+                        @(editId == null ? "Пароль, от 8 символов" : "Новый пароль: оставьте пустым, чтобы сохранить прежний")
+                        <InputText type="password" @bind-Value="request.Password" autocomplete="new-password" />
+                    </label>
+                    <label>
+                        Роль
+                        <InputSelect @bind-Value="request.Role">
+                            <option value="">Выберите роль</option>
+                            <option value="Admin">Администратор</option>
+                            <option value="Registrar">Регистратор</option>
+                            <option value="Doctor">Ветеринарный врач</option>
+                        </InputSelect>
+                    </label>
+                </div>
+                <label class="check">
+                    <InputCheckbox @bind-Value="request.Is_Active" />
+                    Учётная запись активна
+                </label>
+                <div class="actions">
+                    <button class="primary" disabled="@busy">Сохранить</button>
+                    <button type="button" class="secondary" @onclick="Cancel">Отмена</button>
+                </div>
+            </EditForm>
+        </section>
+    }
+    @if (loading)
+    {
+        <p role="status">Загрузка сотрудников…</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Сотрудник</th>
+                        <th>Логин</th>
+                        <th>Роль</th>
+                        <th>Состояние</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var employee in employees)
+                    {
+                        <tr>
+                            <td>
+                                <b>@employee.User_Name</b>
+                            </td>
+                            <td>@employee.Login</td>
+                            <td>@CurrentUser.RoleName(employee.Role)</td>
+                            <td>@(employee.Is_Active ? "Активен" : "Отключён")</td>
+                            <td>
+                                <button class="secondary" @onclick="() => Edit(employee)">Изменить</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+        </div>
+    }
+}
+
+@code
+{
+    private List<EmployeeData> employees = new();
+    private EmployeeRequest request = new();
+    private int? editId;
+    private bool editing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (RequireLogin() && IsAdmin)
+        {
+            await Load();
+        }
+    }
+
+    private async Task Load()
+    {
+        var result = await ApiRequest.Get<List<EmployeeData>>("api/Employees");
+
+        if (Accept(result))
+        {
+            employees = result.data!;
+        }
+
+        loading = false;
+    }
+
+    private void Add()
+    {
+        request = new();
+        editId = null;
+        editing = true;
+        successMessage = "";
+    }
+
+    private void Edit(EmployeeData employee)
+    {
+        request = new()
+        {
+            User_Name = employee.User_Name,
+            Login = employee.Login,
+            Role = employee.Role,
+            Is_Active = employee.Is_Active
+        };
+        editId = employee.User_Id;
+        editing = true;
+        successMessage = "";
+    }
+
+    private async Task Save()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+
+        ApiResult<int> result;
+
+        if (editId == null)
+        {
+            result = await ApiRequest.Post<int>("api/Employees", request);
+        }
+        else
+        {
+            result = await ApiRequest.Put<int>($"api/Employees/{editId}", request);
+        }
+
+        if (Accept(result))
+        {
+            editing = false;
+            successMessage = "Сотрудник сохранён";
+            await Load();
+        }
+
+        busy = false;
+    }
+
+    private void Cancel()
+    {
+        editing = false;
+    }
+
+}

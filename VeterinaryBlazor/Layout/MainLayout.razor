@@ -1,0 +1,78 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject CurrentUser CurrentUser
+@inject NavigationManager Navigation
+
+<div class="app-shell">
+    <aside>
+        <a class="brand" href="/">
+            <span class="brand-mark">+</span>
+            <span>
+                Ветклиника
+                <small>Рабочее пространство</small>
+            </span>
+        </a>
+        <nav aria-label="Основная навигация">
+            @if (CurrentUser.User != null)
+            {
+                <NavLink href="/" Match="NavLinkMatch.All">Расписание</NavLink>
+                <NavLink href="patients">Питомцы и история</NavLink>
+                <NavLink href="owners">Владельцы</NavLink>
+                <NavLink href="services">Услуги и цены</NavLink>
+                @if (CurrentUser.User.Role == Roles.Admin)
+                {
+                    <NavLink href="employees">Сотрудники</NavLink>
+                }
+            }
+            else
+            {
+                <NavLink href="login">Вход в систему</NavLink>
+            }
+        </nav>
+        <div class="sidebar-note">
+            Единая история пациента
+            <br />
+            от записи до оплаты
+        </div>
+    </aside>
+    <main>
+        <header class="topbar">
+            <span>Ветеринарная клиника</span>
+            @if (CurrentUser.User != null)
+            {
+                <div class="user-info">
+                    <span>
+                        <b>@CurrentUser.User.User_Name</b>
+                        <small>@CurrentUser.RoleName(CurrentUser.User.Role)</small>
+                    </span>
+                    <button class="secondary" @onclick="Logout">Выйти</button>
+                </div>
+            }
+        </header>
+        <article>@Body</article>
+    </main>
+</div>
+
+@code
+{
+    protected override void OnInitialized()
+    {
+        CurrentUser.Changed += Refresh;
+    }
+
+    private void Refresh()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        CurrentUser.Changed -= Refresh;
+    }
+
+    private void Logout()
+    {
+        CurrentUser.Clear();
+        Navigation.NavigateTo("/login");
+    }
+}

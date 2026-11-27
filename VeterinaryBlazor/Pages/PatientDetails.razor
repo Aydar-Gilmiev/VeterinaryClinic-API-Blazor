@@ -1,0 +1,147 @@
+@page "/patients/{PatientId:int}"
+@inherits ClinicPage
+
+<PageTitle>
+    Карточка пациента — Ветклиника
+</PageTitle>
+<a class="back" href="/patients">
+    @(IsDoctor ? "← Мои пациенты" : "← Все питомцы")
+</a>
+<Feedback Error="@errorMessage" />
+@if (loading)
+{
+    <p role="status">Загрузка истории…</p>
+}
+else if (history != null)
+{
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">Карточка пациента № @history.Patient.Patient_Id</p>
+            <h1>@history.Patient.Patient_Name</h1>
+            <p class="muted">
+                @string.Join(", ", new[] { history.Patient.Species, history.Patient.Breed, history.Patient.Sex }
+                    .Where(value => !string.IsNullOrWhiteSpace(value)))
+            </p>
+        </div>
+    </div>
+    <section class="panel">
+        <h2>Данные пациента</h2>
+        <p>Дата рождения: @(history.Patient.Birth_Date?.ToString("dd.MM.yyyy") ?? "не указана")</p>
+        <p class="preserve">@history.Patient.Notes</p>
+        @foreach (var owner in history.Patient.Owners)
+        {
+            <p>
+                <b>@owner.Owner_Name</b>
+                @if (!string.IsNullOrWhiteSpace(owner.Phone))
+                {
+                    <br />
+                    <span>Телефон: @owner.Phone</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(owner.Email))
+                {
+                    <br />
+                    <span>Email: @owner.Email</span>
+                }
+            </p>
+        }
+    </section>
+
+    <section class="panel">
+        <h2>Вакцинации</h2>
+        @if (history.Vaccinations.Count == 0)
+        {
+            <p class="muted">Вакцинации пока не зарегистрированы.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Вакцина / серия</th>
+                            <th>Проведена</th>
+                            <th>Следующая</th>
+                            <th>Врач</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var vaccine in history.Vaccinations)
+                        {
+                            <tr>
+                                <td>
+                                    @vaccine.Vaccine_Name
+                                    <small>@vaccine.Batch_Number</small>
+                                </td>
+                                <td>@vaccine.Vaccination_Date.ToString("dd.MM.yyyy")</td>
+                                <td>@(vaccine.Next_Date?.ToString("dd.MM.yyyy") ?? "Не назначена")</td>
+                                <td>@vaccine.Doctor_Name</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+            </div>
+        }
+    </section>
+
+    <h2>История обращений</h2>
+    @if (history.Visits.Count == 0)
+    {
+        <div class="empty">У пациента пока нет приёмов.</div>
+    }
+    @foreach (var visit in history.Visits)
+    {
+        <section class="panel">
+            <div class="section-heading">
+                <h3>
+                    @visit.Appointment.Start_Date.ToString("dd.MM.yyyy HH:mm"), @visit.Appointment.Doctor_Name
+                </h3>
+                <span class="badge">@visit.Appointment.Status</span>
+            </div>
+            <p>@visit.Appointment.Reason</p>
+            @if (!string.IsNullOrWhiteSpace(visit.Diagnosis))
+            {
+                <p>
+                    <b>Диагноз:</b>
+                    @visit.Diagnosis
+                </p>
+                <p class="preserve">
+                    <b>Назначения:</b>
+                    @visit.Prescriptions
+                </p>
+                <p class="preserve">
+                    <b>Рекомендации:</b>
+                    @visit.Recommendations
+                </p>
+            }
+            <a href="/visits/@visit.Appointment.Appointment_Id">@(IsDoctor ? "Открыть приём →" : "Открыть приём и счёт →")</a>
+        </section>
+    }
+}
+
+@code
+{
+    [Parameter]
+    public int PatientId { get; set; }
+    private PatientHistoryData? history;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!RequireLogin())
+        {
+            return;
+        }
+
+        loading = true;
+        history = null;
+
+        var result = await ApiRequest.Get<PatientHistoryData>($"api/Patients/{PatientId}/history");
+
+        if (Accept(result))
+        {
+            history = result.data;
+        }
+
+        loading = false;
+    }
+}

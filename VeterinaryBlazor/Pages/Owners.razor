@@ -1,0 +1,193 @@
+@page "/owners"
+@inherits ClinicPage
+
+<PageTitle>
+    Владельцы — Ветклиника
+</PageTitle>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Клиенты клиники</p>
+        <h1>@(IsDoctor ? "Владельцы моих пациентов" : "Владельцы")</h1>
+    </div>
+    @if (IsRegistrar)
+    {
+        <button class="primary" @onclick="Add">Добавить владельца</button>
+    }
+</div>
+<Feedback Error="@errorMessage" Success="@successMessage" />
+<div class="toolbar">
+    <label class="grow">
+        Поиск по имени или телефону
+        <input @bind="search" @bind:event="oninput" />
+    </label>
+    <button class="secondary" @onclick="Load">Найти</button>
+</div>
+@if (editing && IsRegistrar)
+{
+    <section class="panel">
+        <h2>@(editId == null ? "Новый владелец" : "Редактирование владельца")</h2>
+        <EditForm Model="request" OnValidSubmit="Save">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="form-grid">
+                <label>
+                    ФИО
+                    <InputText @bind-Value="request.Owner_Name" />
+                </label>
+                <label>
+                    Телефон
+                    <InputText @bind-Value="request.Phone" type="tel" />
+                </label>
+                <label>
+                    Email
+                    <InputText @bind-Value="request.Email" type="email" />
+                </label>
+                <label>
+                    Адрес
+                    <InputText @bind-Value="request.Address" />
+                </label>
+            </div>
+            <div class="actions">
+                <button class="primary" disabled="@busy">Сохранить</button>
+                <button type="button" class="secondary" @onclick="Cancel">Отмена</button>
+            </div>
+        </EditForm>
+    </section>
+}
+@if (loading)
+{
+    <p role="status">Загрузка владельцев…</p>
+}
+else if (owners.Count == 0)
+{
+    <div class="empty">@(IsDoctor ? "Владельцы ваших пациентов не найдены. Измените поиск." : "Владельцы не найдены. Измените поиск или добавьте клиента.")</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Владелец</th>
+                    <th>Телефон</th>
+                    <th>Email</th>
+                    <th>Адрес</th>
+                    @if (IsRegistrar)
+                    {
+                        <th>Действия</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var owner in owners)
+                {
+                    <tr>
+                        <td>
+                            <b>@owner.Owner_Name</b>
+                        </td>
+                        <td>@owner.Phone</td>
+                        <td>@owner.Email</td>
+                        <td>@owner.Address</td>
+                        @if (IsRegistrar)
+                        {
+                            <td>
+                                <button class="secondary" @onclick="() => Edit(owner)">Изменить</button>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+    </div>
+}
+
+@code
+{
+    private List<OwnerData> owners = new();
+    private string search = "";
+    private bool editing;
+    private int? editId;
+    private OwnerRequest request = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (RequireLogin())
+        {
+            await Load();
+        }
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+
+        var result = await ApiRequest.Get<List<OwnerData>>($"api/Owners?search={Uri.EscapeDataString(search)}");
+
+        if (Accept(result))
+        {
+            owners = result.data!;
+        }
+
+        loading = false;
+    }
+
+    private void Add()
+    {
+        request = new();
+        editId = null;
+        editing = true;
+        successMessage = "";
+    }
+
+    private void Edit(OwnerData owner)
+    {
+        editId = owner.Owner_Id;
+        editing = true;
+        successMessage = "";
+        request = new()
+        {
+            Owner_Name = owner.Owner_Name,
+            Phone = owner.Phone,
+            Email = owner.Email,
+            Address = owner.Address
+        };
+    }
+
+    private async Task Save()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+
+        ApiResult<int> result;
+
+        if (editId == null)
+        {
+            result = await ApiRequest.Post<int>("api/Owners", request);
+        }
+        else
+        {
+            result = await ApiRequest.Put<int>($"api/Owners/{editId}", request);
+        }
+
+        if (Accept(result))
+        {
+            editing = false;
+            successMessage = "Карточка владельца сохранена";
+            await Load();
+        }
+
+        busy = false;
+    }
+
+    private void Cancel()
+    {
+        editing = false;
+    }
+
+}

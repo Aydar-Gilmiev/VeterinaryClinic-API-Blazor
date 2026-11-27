@@ -1,0 +1,24 @@
+@host = http://localhost:5080
+
+### Вход регистратора
+POST {{host}}/auth
+Content-Type: application/json
+
+{
+    "Login": "registrar",
+    "Password": "Clinic123!"
+}
+
+> {% client.global.set("clinic_user_id", response.body.data.user_Id); %}
+
+### Пациенты
+GET {{host}}/api/Patients?userId={{clinic_user_id}}
+
+### Врачи
+GET {{host}}/api/Employees/doctors?userId={{clinic_user_id}}
+
+### Расписание
+GET {{host}}/api/Appointments?userId={{clinic_user_id}}&date=2026-10-24
+
+### Услуги
+GET {{host}}/api/Services?userId={{clinic_user_id}}

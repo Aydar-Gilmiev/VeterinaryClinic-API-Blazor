@@ -1,0 +1,181 @@
+@page "/services"
+@inherits ClinicPage
+
+<PageTitle>
+    Услуги — Ветклиника
+</PageTitle>
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">Справочник клиники</p>
+        <h1>Услуги и цены</h1>
+    </div>
+    @if (IsAdmin)
+    {
+        <button class="primary" @onclick="Add">Добавить услугу</button>
+    }
+</div>
+<p class="muted">
+    Цена фиксируется при добавлении услуги к приёму. Изменение справочника не меняет старые начисления.
+</p>
+<Feedback Error="@errorMessage" Success="@successMessage" />
+@if (editing && IsAdmin)
+{
+    <section class="panel">
+        <h2>@(editId == null ? "Новая услуга" : "Редактирование услуги")</h2>
+        <EditForm Model="request" OnValidSubmit="Save">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="form-grid">
+                <label>
+                    Название
+                    <InputText @bind-Value="request.Service_Name" />
+                </label>
+                <label>
+                    Цена, ₽
+                    <InputNumber @bind-Value="request.Price" step="0.01" />
+                </label>
+            </div>
+            <label class="check">
+                <InputCheckbox @bind-Value="request.Is_Active" />
+                Доступна для новых приёмов
+            </label>
+            <div class="actions">
+                <button class="primary" disabled="@busy">Сохранить</button>
+                <button type="button" class="secondary" @onclick="Cancel">Отмена</button>
+            </div>
+        </EditForm>
+    </section>
+}
+@if (loading)
+{
+    <p role="status">Загрузка услуг…</p>
+}
+else if (services.Count == 0)
+{
+    <div class="empty">В каталоге пока нет услуг.</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Услуга</th>
+                    <th>Цена</th>
+                    <th>Состояние</th>
+                    @if (IsAdmin)
+                    {
+                        <th>Действия</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var service in services)
+                {
+                    <tr>
+                        <td>
+                            <b>@service.Service_Name</b>
+                        </td>
+                        <td class="money">@service.Price.ToString("N2") ₽</td>
+                        <td>
+                            <span class="badge">@(service.Is_Active ? "Доступна" : "В архиве")</span>
+                        </td>
+                        @if (IsAdmin)
+                        {
+                            <td>
+                                <button class="secondary" @onclick="() => Edit(service)">Изменить</button>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+    </div>
+}
+
+@code
+{
+    private List<ServiceData> services = new();
+    private ServiceRequest request = new();
+    private int? editId;
+    private bool editing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (RequireLogin())
+        {
+            await Load();
+        }
+    }
+
+    private async Task Load()
+    {
+        var result = await ApiRequest.Get<List<ServiceData>>("api/Services");
+
+        if (Accept(result))
+        {
+            services = result.data!;
+        }
+
+        loading = false;
+    }
+
+    private void Add()
+    {
+        request = new();
+        editId = null;
+        editing = true;
+        successMessage = "";
+    }
+
+    private void Edit(ServiceData service)
+    {
+        request = new()
+        {
+            Service_Name = service.Service_Name,
+            Price = service.Price,
+            Is_Active = service.Is_Active
+        };
+        editId = service.Service_Id;
+        editing = true;
+        successMessage = "";
+    }
+
+    private async Task Save()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+
+        ApiResult<int> result;
+
+        if (editId == null)
+        {
+            result = await ApiRequest.Post<int>("api/Services", request);
+        }
+        else
+        {
+            result = await ApiRequest.Put<int>($"api/Services/{editId}", request);
+        }
+
+        if (Accept(result))
+        {
+            editing = false;
+            successMessage = "Услуга сохранена";
+            await Load();
+        }
+
+        busy = false;
+    }
+
+    private void Cancel()
+    {
+        editing = false;
+    }
+
+}

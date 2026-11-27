@@ -1,0 +1,54 @@
+@page "/login"
+@inherits ClinicPage
+
+<PageTitle>
+    Вход — Ветклиника
+</PageTitle>
+<section class="login-panel">
+    <p class="eyebrow">Для сотрудников клиники</p>
+    <h1>Вход в систему</h1>
+    <p class="muted">Войдите, чтобы продолжить работу с пациентами и приёмами.</p>
+    <Feedback Error="@errorMessage" />
+    <EditForm Model="request" OnValidSubmit="Authorize">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <label>
+            Логин
+            <InputText @bind-Value="request.Login" autocomplete="username" />
+        </label>
+        <label>
+            Пароль
+            <InputText type="password" @bind-Value="request.Password" autocomplete="current-password" />
+        </label>
+        <button class="primary full" disabled="@busy">@(busy ? "Входим…" : "Войти")</button>
+    </EditForm>
+    <p class="muted small">Учётную запись создаёт администратор клиники.</p>
+</section>
+
+@code
+{
+    private AuthRequest request = new();
+
+    private async Task Authorize()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+
+        var result = await ApiRequest.Authorize(request);
+        busy = false;
+
+        if (!result.status || result.data == null)
+        {
+            errorMessage = result.message;
+            return;
+        }
+
+        CurrentUser.SetUser(result.data);
+        Navigation.NavigateTo("/");
+    }
+}

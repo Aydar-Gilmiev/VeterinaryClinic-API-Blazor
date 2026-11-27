@@ -1,0 +1,611 @@
+@page "/visits/{AppointmentId:int}"
+@inherits ClinicPage
+@inject IJSRuntime JS
+
+<PageTitle>
+    Приём — Ветклиника
+</PageTitle>
+<a class="back" href="/">
+    ← Расписание
+</a>
+<Feedback Error="@errorMessage" Success="@successMessage" />
+@if (loading)
+{
+    <p role="status">Загрузка приёма…</p>
+}
+else if (visit != null)
+{
+    <div class="page-heading">
+        <div>
+            <p class="eyebrow">
+                Приём № @AppointmentId, @visit.Appointment.Start_Date.ToString("dd.MM.yyyy HH:mm")
+            </p>
+            <h1>@visit.Appointment.Patient_Name</h1>
+            <p class="muted">@visit.Appointment.Doctor_Name, @visit.Appointment.Reason</p>
+        </div>
+        <span class="badge">@visit.Appointment.Status</span>
+    </div>
+    <p>
+        <a href="/patients/@visit.Appointment.Patient_Id_Fk">Открыть историю пациента →</a>
+    </p>
+    @if (CanStart)
+    {
+        <button class="primary" disabled="@busy" @onclick="Start">Начать приём</button>
+    }
+    @if (OwnVisit && visit.Appointment.Status == AppointmentStatuses.Planned)
+    {
+        <p class="notice">Ожидайте отметки «Прибыл» от регистратора, чтобы начать приём.</p>
+    }
+    <section class="panel">
+        <h2>Медицинская запись</h2>
+        @if (CanEdit)
+        {
+            <EditForm Model="medical" OnValidSubmit="SaveMedical">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="form-grid">
+                    <label>
+                        Жалобы
+                        <InputTextArea @bind-Value="medical.Complaints" />
+                    </label>
+                    <label>
+                        Результаты осмотра
+                        <InputTextArea @bind-Value="medical.Examination" />
+                    </label>
+                    <label class="span-2">
+                        Диагноз
+                        <InputTextArea @bind-Value="medical.Diagnosis" />
+                    </label>
+                    <label>
+                        Назначения
+                        <InputTextArea @bind-Value="medical.Prescriptions" />
+                    </label>
+                    <label>
+                        Рекомендации
+                        <InputTextArea @bind-Value="medical.Recommendations" />
+                    </label>
+                </div>
+                <button class="primary" disabled="@busy">Сохранить медицинскую запись</button>
+            </EditForm>
+        }
+        else
+        {
+            @if (string.IsNullOrWhiteSpace(visit.Diagnosis))
+            {
+                <p class="muted">Врач ещё не сохранил медицинскую запись.</p>
+            }
+            else
+            {
+                <dl>
+                    <dt>Жалобы</dt>
+                    <dd>@visit.Complaints</dd>
+                    <dt>Осмотр</dt>
+                    <dd>@visit.Examination</dd>
+                    <dt>Диагноз</dt>
+                    <dd>@visit.Diagnosis</dd>
+                    <dt>Назначения</dt>
+                    <dd>@visit.Prescriptions</dd>
+                    <dt>Рекомендации</dt>
+                    <dd>@visit.Recommendations</dd>
+                </dl>
+            }
+        }
+    </section>
+
+    <section class="panel">
+        <h2>Оказанные услуги</h2>
+        @if (visit.Services.Count == 0)
+        {
+            <p class="muted">Услуги пока не добавлены.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Услуга</th>
+                            <th>Цена</th>
+                            <th>Кол-во</th>
+                            <th>Сумма</th>
+                            @if (CanEdit)
+                            {
+                                <th>Действия</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var service in visit.Services)
+                        {
+                            <tr>
+                                <td>@service.Service_Name</td>
+                                <td class="money">@service.Price.ToString("N2") ₽</td>
+                                <td>@service.Quantity</td>
+                                <td class="money">@service.Total.ToString("N2") ₽</td>
+                                @if (CanEdit)
+                                {
+                                    <td>
+                                        <button class="danger" disabled="@busy" @onclick="() => RemoveService(service.VisitService_Id)">
+                                            Убрать
+                                        </button>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+            </div>
+        }
+        <p class="total">
+            Итого
+            <b>@visit.Total.ToString("N2") ₽</b>
+        </p>
+        @if (CanEdit)
+        {
+            <EditForm Model="serviceRequest" OnValidSubmit="AddService">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="toolbar">
+                    <label class="grow">
+                        Услуга
+                        <InputSelect @bind-Value="serviceRequest.Service_Id_Fk">
+                            <option value="0">Выберите услугу</option>
+                            @foreach (var service in services.Where(s => s.Is_Active))
+                            {
+                                <option value="@service.Service_Id">
+                                    @service.Service_Name, @service.Price.ToString("N2") ₽
+                                </option>
+                            }
+                        </InputSelect>
+                    </label>
+                    <label>
+                        Количество
+                        <InputNumber @bind-Value="serviceRequest.Quantity" min="1" max="100" />
+                    </label>
+                    <button class="secondary" disabled="@busy">Добавить услугу</button>
+                </div>
+            </EditForm>
+        }
+    </section>
+
+    <section class="panel">
+        <h2>Вакцинации этого приёма</h2>
+        @foreach (var vaccine in visit.Vaccinations)
+        {
+            <p>
+                <b>@vaccine.Vaccine_Name</b>
+               , серия @vaccine.Batch_Number
+                <br />
+                @vaccine.Vaccination_Date.ToString("dd.MM.yyyy"), следующая: @(vaccine.Next_Date?.ToString("dd.MM.yyyy") ?? "не назначена")
+            </p>
+        }
+        @if (visit.Vaccinations.Count == 0)
+        {
+            <p class="muted">Нет зарегистрированных вакцинаций.</p>
+        }
+        @if (CanEdit)
+        {
+            <EditForm Model="vaccineRequest" OnValidSubmit="AddVaccination">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+                <div class="form-grid">
+                    <label>
+                        Название вакцины
+                        <InputText @bind-Value="vaccineRequest.Vaccine_Name" />
+                    </label>
+                    <label>
+                        Серия / партия
+                        <InputText @bind-Value="vaccineRequest.Batch_Number" />
+                    </label>
+                    <label>
+                        Дата введения
+                        <InputDate @bind-Value="vaccineRequest.Vaccination_Date" />
+                    </label>
+                    <label>
+                        Следующая вакцинация
+                        <InputDate @bind-Value="vaccineRequest.Next_Date" />
+                    </label>
+                </div>
+                <button class="secondary" disabled="@busy">Зарегистрировать вакцинацию</button>
+            </EditForm>
+        }
+    </section>
+
+    @if (CanEdit)
+    {
+        <section class="panel">
+            <h2>Завершение приёма</h2>
+            <p class="muted">
+                Текущая медицинская запись сохранится. После завершения данные доступны только для чтения.
+            </p>
+            <button class="primary" disabled="@busy" @onclick="Complete">Завершить приём</button>
+        </section>
+    }
+    @if (!IsDoctor)
+    {
+        <section class="panel">
+            <h2>Счёт и оплата</h2>
+            @if (visit.Invoice == null)
+            {
+                <p class="muted">Счёт ещё не оформлен. Регистратор формирует его после завершения приёма.</p>
+                @if (IsRegistrar && visit.Appointment.Status == AppointmentStatuses.Completed)
+                {
+                    <button class="primary" disabled="@busy" @onclick="CreateInvoice">Оформить счёт</button>
+                }
+            }
+            else
+            {
+                <p>
+                    Счёт № @visit.Invoice.Invoice_Id:
+                    <b class="money">@visit.Invoice.Amount.ToString("N2") ₽</b>
+                </p>
+                @if (visit.Invoice.Is_Paid)
+                {
+                    <div class="notice success">
+                        Оплачен, @visit.Invoice.Payment_Method, @visit.Invoice.Paid_At?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                    </div>
+                }
+                else if (IsRegistrar)
+                {
+                    <div class="toolbar">
+                        <label>
+                            Способ оплаты
+                            <select @bind="paymentRequest.Payment_Method">
+                                <option>Карта</option>
+                                <option>Наличные</option>
+                            </select>
+                        </label>
+                        <button class="primary" disabled="@busy" @onclick="Pay">Отметить оплату</button>
+                    </div>
+                }
+                else
+                {
+                    <p class="muted">Ожидает оплаты</p>
+                }
+            }
+        </section>
+    }
+}
+
+@code
+{
+    [Parameter]
+    public int AppointmentId { get; set; }
+    private VisitData? visit;
+    private List<ServiceData> services = new();
+    private MedicalRequest medical = new();
+    private VisitServiceRequest serviceRequest = new();
+    private VaccinationRequest vaccineRequest = new()
+    {
+        Vaccination_Date = DateOnly.FromDateTime(DateTime.Today)
+    };
+    private PaymentRequest paymentRequest = new();
+    private bool OwnVisit
+    {
+        get
+        {
+            return IsDoctor && visit?.Appointment.Doctor_Id_Fk == CurrentUser.User?.User_Id;
+        }
+    }
+
+    private bool CanEdit
+    {
+        get
+        {
+            return OwnVisit && visit?.Appointment.Status == AppointmentStatuses.InProgress;
+        }
+    }
+
+    private bool CanStart
+    {
+        get
+        {
+            return OwnVisit && visit?.Appointment.Status == AppointmentStatuses.Waiting;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!RequireLogin())
+        {
+            return;
+        }
+
+        await Load(true);
+
+        var result = await ApiRequest.Get<List<ServiceData>>("api/Services");
+
+        if (Accept(result))
+        {
+            services = result.data!;
+        }
+    }
+
+    private async Task Load(bool updateMedical = false)
+    {
+        visit = null;
+
+        var result = await ApiRequest.Get<VisitData>($"api/Visits/{AppointmentId}");
+
+        if (Accept(result))
+        {
+            visit = result.data;
+
+            if (updateMedical && visit != null)
+            {
+                medical = new()
+                {
+                    Complaints = visit.Complaints,
+                    Examination = visit.Examination,
+                    Diagnosis = visit.Diagnosis,
+                    Prescriptions = visit.Prescriptions,
+                    Recommendations = visit.Recommendations
+                };
+            }
+        }
+
+        loading = false;
+    }
+
+    private async Task Start()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+        successMessage = "";
+
+        var result = await ApiRequest.Post<bool>($"api/Visits/{AppointmentId}/start");
+
+        if (!result.status)
+        {
+            errorMessage = result.message;
+            busy = false;
+
+            return;
+        }
+
+        successMessage = "Приём начат";
+
+        await Load();
+
+        busy = false;
+    }
+
+    private async Task SaveMedical()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+        successMessage = "";
+
+        var result = await ApiRequest.Put<bool>($"api/Visits/{AppointmentId}/medical", medical);
+
+        if (!result.status)
+        {
+            errorMessage = result.message;
+            busy = false;
+
+            return;
+        }
+
+        successMessage = "Медицинская запись сохранена";
+
+        await Load();
+
+        busy = false;
+    }
+
+    private async Task AddService()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+        successMessage = "";
+
+        var result = await ApiRequest.Post<bool>($"api/Visits/{AppointmentId}/services", serviceRequest);
+
+        if (!result.status)
+        {
+            errorMessage = result.message;
+            busy = false;
+
+            return;
+        }
+
+        successMessage = "Услуга добавлена";
+
+        await Load();
+
+        busy = false;
+    }
+
+    private async Task RemoveService(int id)
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+        successMessage = "";
+
+        var result = await ApiRequest.Delete($"api/Visits/{AppointmentId}/services/{id}");
+
+        if (!result.status)
+        {
+            errorMessage = result.message;
+            busy = false;
+
+            return;
+        }
+
+        successMessage = "Услуга убрана";
+
+        await Load();
+
+        busy = false;
+    }
+
+    private async Task AddVaccination()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+        successMessage = "";
+
+        var result = await ApiRequest.Post<bool>($"api/Visits/{AppointmentId}/vaccinations", vaccineRequest);
+
+        if (!result.status)
+        {
+            errorMessage = result.message;
+            busy = false;
+
+            return;
+        }
+
+        successMessage = "Вакцинация зарегистрирована";
+
+        vaccineRequest = new VaccinationRequest
+        {
+            Vaccination_Date = DateOnly.FromDateTime(DateTime.Today)
+        };
+
+        await Load();
+
+        busy = false;
+    }
+
+    private async Task Complete()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        var confirmed = await JS.InvokeAsync<bool>(
+            "confirm",
+            "Сохранить медицинскую запись и завершить приём?");
+
+        if (!confirmed)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+        successMessage = "";
+
+        var medicalResult = await ApiRequest.Put<bool>(
+            $"api/Visits/{AppointmentId}/medical",
+            medical);
+
+        if (!medicalResult.status)
+        {
+            errorMessage = medicalResult.message;
+            busy = false;
+
+            return;
+        }
+
+        var completeResult = await ApiRequest.Post<bool>($"api/Visits/{AppointmentId}/complete");
+
+        if (!completeResult.status)
+        {
+            errorMessage = completeResult.message;
+            busy = false;
+
+            return;
+        }
+
+        successMessage = "Приём завершён";
+
+        await Load();
+
+        busy = false;
+    }
+
+    private async Task CreateInvoice()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+        successMessage = "";
+
+        var result = await ApiRequest.Post<int>($"api/Visits/{AppointmentId}/invoice");
+
+        if (!result.status)
+        {
+            errorMessage = result.message;
+            busy = false;
+
+            return;
+        }
+
+        successMessage = "Счёт оформлен";
+
+        await Load();
+
+        busy = false;
+    }
+
+    private async Task Pay()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        var confirmed = await JS.InvokeAsync<bool>(
+            "confirm",
+            $"Подтвердить получение {visit?.Invoice?.Amount:N2} ₽?");
+
+        if (!confirmed)
+        {
+            return;
+        }
+
+        busy = true;
+        errorMessage = "";
+        successMessage = "";
+
+        var result = await ApiRequest.Post<bool>(
+            $"api/Visits/{AppointmentId}/payment",
+            paymentRequest);
+
+        if (!result.status)
+        {
+            errorMessage = result.message;
+            busy = false;
+
+            return;
+        }
+
+        successMessage = "Оплата зарегистрирована";
+
+        await Load();
+
+        busy = false;
+    }
+}
